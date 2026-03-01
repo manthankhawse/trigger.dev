@@ -24,6 +24,18 @@ export type PythonOptions = {
    * These scripts will be copied to the container during the build process.
    */
   scripts?: string[];
+  /**
+   * The Python version to install in the build container (e.g., `"3.12"`).
+   *
+   * @remarks
+   * When specified, the extension will use the deadsnakes PPA on Ubuntu/Debian to install
+   * the exact version requested. Must be in `MAJOR.MINOR` format (e.g. `"3.10"`, `"3.12"`).
+   *
+   * If not provided, the default system `python3` from the base image's package manager is used.
+   *
+   * Example: `"3.12"`
+   */
+  pythonVersion?: string;
 };
 
 const splitAndCleanComments = (str: string) =>
@@ -44,6 +56,13 @@ class PythonExtension implements BuildExtension {
       !(this.options.requirements && this.options.requirementsFile),
       "Cannot specify both requirements and requirementsFile"
     );
+
+    if (this.options.pythonVersion) {
+      assert(
+        /^\d+\.\d+$/.test(this.options.pythonVersion),
+        `[pythonExtension] Invalid pythonVersion format: "${this.options.pythonVersion}". Expected MAJOR.MINOR format, e.g. "3.12"`
+      );
+    }
 
     if (this.options.requirementsFile) {
       assert(
@@ -76,10 +95,22 @@ class PythonExtension implements BuildExtension {
 
     context.logger.debug(`Adding ${this.name} to the build`);
 
-    context.addLayer({
-      id: "python-installation",
-      image: {
-        instructions: splitAndCleanComments(`
+    const pythonVersion = this.options.pythonVersion;
+
+    const installationInstructions = pythonVersion
+      ? splitAndCleanComments(`
+          # Install deadsnakes PPA for specific Python version
+          RUN apt-get update && apt-get install -y --no-install-recommends software-properties-common && \
+              add-apt-repository ppa:deadsnakes/ppa && apt-get update && \
+              apt-get install -y --no-install-recommends \
+              python${pythonVersion} python${pythonVersion}-venv python${pythonVersion}-distutils && \
+              apt-get clean && rm -rf /var/lib/apt/lists/*
+
+          # Set up Python ${pythonVersion} virtual environment
+          RUN python${pythonVersion} -m venv /opt/venv
+          ENV PATH="/opt/venv/bin:$PATH"
+        `)
+      : splitAndCleanComments(`
           # Install Python
           RUN apt-get update && apt-get install -y --no-install-recommends \
               python3 python3-pip python3-venv && \
@@ -88,7 +119,12 @@ class PythonExtension implements BuildExtension {
           # Set up Python environment
           RUN python3 -m venv /opt/venv
           ENV PATH="/opt/venv/bin:$PATH"
-        `),
+        `);
+
+    context.addLayer({
+      id: "python-installation",
+      image: {
+        instructions: installationInstructions,
       },
       deploy: {
         env: {

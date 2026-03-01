@@ -130,6 +130,35 @@ export default defineConfig({
 
 This has no effect in production mode, but in development mode, it will use the specified Python binary to execute Python scripts.
 
+## Specifying a Python version
+
+By default, `pythonExtension` installs the system `python3` from the base image. If you need a specific Python version (e.g. `3.12`), use the `pythonVersion` option:
+
+```ts
+import { defineConfig } from "@trigger.dev/sdk";
+import { pythonExtension } from "@trigger.dev/python/extension";
+
+export default defineConfig({
+  project: "<project ref>",
+  build: {
+    extensions: [
+      pythonExtension({
+        pythonVersion: "3.12",
+      }),
+    ],
+  },
+});
+```
+
+This uses the [deadsnakes PPA](https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa) to install `python3.12` and set up a virtual environment with that version.
+
+The `pythonVersion` must be in `MAJOR.MINOR` format (e.g. `"3.10"`, `"3.12"`). Specifying a patch version like `"3.12.1"` will throw an error.
+
+<Note>
+  `pythonVersion` only affects the production build container. For local development, use
+  `devPythonBinaryPath` to point to the correct binary in your local environment.
+</Note>
+
 ## Streaming output
 
 All of the `python` functions have a streaming version that allows you to stream the output of the Python script as it runs. For example:
